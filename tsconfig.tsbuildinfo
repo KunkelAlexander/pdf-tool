@@ -1,0 +1,1 @@
+{"root":["./src/main.tsx","./src/vite-env.d.ts","./src/components/App.tsx","./src/components/FileImporter.tsx","./src/components/PageGrid.tsx","./src/components/PageThumbnail.tsx","./src/components/PreviewPanel.tsx","./src/components/Toolbar.tsx","./src/types/index.ts","./src/utils/pdfUtils.ts","./src/utils/pdfjsSetup.ts"],"version":"5.9.3"}
