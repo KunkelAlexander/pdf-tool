@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Toolbar } from './Toolbar';
 import { FileImporter } from './FileImporter';
 import { PageGrid } from './PageGrid';
@@ -76,15 +76,19 @@ export function App() {
   /** Click handler with shift / cmd / plain modes. */
   const handleSelect = useCallback(
     (id: string, mode: 'replace' | 'toggle' | 'range') => {
+      // Capture before the async setSelectedIds callback runs — by the time
+      // React invokes the updater function, lastClickedRef.current has already
+      // been overwritten to `id` at the bottom of this function.
+      const lastId = lastClickedRef.current;
       setFocusedId(id);
       setSelectedIds((prev) => {
         const next = new Set(prev);
         if (mode === 'toggle') {
           if (next.has(id)) next.delete(id);
           else next.add(id);
-        } else if (mode === 'range' && lastClickedRef.current) {
+        } else if (mode === 'range' && lastId) {
           // Select everything between lastClicked and id in the current page list.
-          const a = pages.findIndex((p) => p.id === lastClickedRef.current);
+          const a = pages.findIndex((p) => p.id === lastId);
           const b = pages.findIndex((p) => p.id === id);
           if (a >= 0 && b >= 0) {
             const [from, to] = a < b ? [a, b] : [b, a];
@@ -158,6 +162,42 @@ export function App() {
       setBanner({ kind: 'error', text: err?.message ?? 'Export failed' });
     }
   }, [pages, sources, selectedIds]);
+
+  // Keyboard shortcuts: Delete/Backspace → delete selection, Arrow keys → navigate pages.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Ignore when focus is inside an input/textarea/button so shortcuts
+      // don't fire while the user is typing or activating controls.
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'SELECT') return;
+
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        setPages((prev) => prev.filter((p) => !selectedIds.has(p.id)));
+        setSelectedIds(new Set());
+        setFocusedId(null);
+        return;
+      }
+
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setPages((prev) => {
+          if (prev.length === 0) return prev;
+          const currentIdx = focusedId ? prev.findIndex((p) => p.id === focusedId) : -1;
+          const nextIdx =
+            e.key === 'ArrowRight'
+              ? Math.min(prev.length - 1, currentIdx + 1)
+              : Math.max(0, currentIdx - 1);
+          const target = prev[nextIdx];
+          setFocusedId(target.id);
+          setSelectedIds(new Set([target.id]));
+          return prev;
+        });
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [selectedIds, focusedId]);
 
   // Group pages by source for the labelled section display. We
   // preserve source insertion order, not page order, because the
